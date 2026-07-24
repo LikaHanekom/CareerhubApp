@@ -46,8 +46,21 @@ void main() {
   ProviderContainer makeContainer() {
     final container = ProviderContainer(
       overrides: [jobsRepositoryProvider.overrideWithValue(mockRepository)],
+      // AsyncNotifier retries a failed build automatically with backoff.
+      // That's desirable in production, but in tests it makes failures
+      // non-deterministic — a retry can silently succeed before our
+      // assertion runs, or keep retrying until the test times out.
+      // Disabling it here means one failed build stays failed.
+      retry: (retryCount, error) => null,
     );
     addTearDown(container.dispose);
+    // jobsProvider is autoDispose. Reading .future without an active
+    // listener lets Riverpod schedule disposal the moment the read
+    // resolves, which races with error emission and throws a StateError
+    // instead of the notifier's real exception. A no-op listener keeps
+    // the provider alive for the container's lifetime, matching how a
+    // real widget's ref.watch would behave.
+    container.listen(jobsProvider, (_, __) {});
     return container;
   }
 
