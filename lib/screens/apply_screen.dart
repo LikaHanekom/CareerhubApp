@@ -52,7 +52,9 @@ class ApplyScreen extends HookConsumerWidget {
                 name: 'full_name',
                 decoration: const InputDecoration(labelText: 'Full name'),
                 validator: FormBuilderValidators.compose([
-                  FormBuilderValidators.required(),
+                  FormBuilderValidators.required(
+                    errorText: 'This field is required.',
+                  ),
                   FormBuilderValidators.minLength(2),
                 ]),
               ),
@@ -64,7 +66,9 @@ class ApplyScreen extends HookConsumerWidget {
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(labelText: 'Email'),
                 validator: FormBuilderValidators.compose([
-                  FormBuilderValidators.required(),
+                  FormBuilderValidators.required(
+                    errorText: 'This field is required.',
+                  ),
                   FormBuilderValidators.email(),
                 ]),
               ),
@@ -79,8 +83,13 @@ class ApplyScreen extends HookConsumerWidget {
                   alignLabelWithHint: true,
                 ),
                 validator: FormBuilderValidators.compose([
-                  FormBuilderValidators.required(),
-                  FormBuilderValidators.minLength(50),
+                  FormBuilderValidators.required(
+                    errorText: 'This field is required.',
+                  ),
+                  FormBuilderValidators.minLength(
+                    50,
+                    errorText: 'Cover letter must be at least 50 characters.',
+                  ),
                 ]),
               ),
               const SizedBox(height: 16),
@@ -92,7 +101,9 @@ class ApplyScreen extends HookConsumerWidget {
                   labelText: 'Years of experience',
                 ),
                 validator: FormBuilderValidators.compose([
-                  FormBuilderValidators.required(),
+                  FormBuilderValidators.required(
+                    errorText: 'This field is required.',
+                  ),
                       (value) {
                     final parsed = int.tryParse(value ?? '');
                     if (parsed == null || parsed < 0) {
@@ -111,7 +122,9 @@ class ApplyScreen extends HookConsumerWidget {
                   labelText: 'Earliest start date',
                 ),
                 validator: FormBuilderValidators.compose([
-                  FormBuilderValidators.required(),
+                  FormBuilderValidators.required(
+                    errorText: 'This field is required.',
+                  ),
                       (value) {
                     if (value == null) return 'Please select a date';
                     final today = DateTime.now().copyWith(
@@ -145,7 +158,9 @@ class ApplyScreen extends HookConsumerWidget {
                 ),
                 validator: (value) {
                   if (value == null || value.isEmpty) return null;
-                  return FormBuilderValidators.url()(value);
+                  return FormBuilderValidators.url(
+                    errorText: 'Enter a valid URL.',
+                  )(value);
                 },
               ),
               const SizedBox(height: 16),
