@@ -1394,3 +1394,17 @@ screen transitions on a real device — categories of integration failure that o
 **job_card.dart (82.6%)** — Part 5's fixtures never set `closingDate` or `description`, so the two conditional rendering blocks (`if (job.closingDate != null)`, `if (job.description != null)`) never execute. Both fixtures used `null` for both fields deliberately, to keep the card's baseline layout predictable across tests.
 
 **apply_screen.dart (76.5%)** — Part 6's widget tests exercise every *validation* path (required, minLength, URL format) but deliberately never complete a fully valid submission — the `submit()` function's success branch (`saveAndValidate()` returning `true`, the SnackBar, `Navigator.pop`) is never reached, because that would require successfully setting the date field, which Part 6 explicitly avoids testing (the `FormBuilderDateTimePicker` interaction is unreliable in widget tests — see Question 3). This is exactly the boundary the assignment describes: Part 7's Patrol test is the layer responsible for covering the full successful submission path end-to-end, not the widget tests.
+
+## Unit test pass:
+
+PS C:\Users\alika\dev\careerhub> flutter test test/unit/
+00:06 +6: All tests passed!   
+
+## Widget Test
+PS C:\Users\alika\dev\careerhub> flutter test test/widget/
+00:17 +8: All tests passed!  
+
+## All test
+PS C:\Users\alika\dev\careerhub> flutter test --coverage
+00:14 +21: All tests passed!  
+
