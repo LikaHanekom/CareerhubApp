@@ -1303,3 +1303,108 @@ methods, including JobCard's, ran during the scroll. This is the expected
 result of wrapping the scroll view in a RepaintBoundary: the GPU
 recomposites the existing raster layer rather than the framework rebuilding
 widgets.
+
+# Assignment 3.2- Written decisions
+- 24/7/2026
+
+## Question 1 — subclass-override vs mocktail
+
+The subclass-override pattern only tells you the final state the notifier reaches — it can't see how the notifier got there.
+If build() accidentally calls getJobs() twice due to a merge conflict, the notifier still ends up in the correct AsyncData state, 
+so a subclass-override test that only asserts on the resulting state would pass despite the bug. verify(() => mockRepo.getJobs()).called(1)
+is what catches this — mocktail records every invocation on the mock, so you can assert the exact call count, order, 
+and arguments, none of which the subclass-override pattern observes at all.
+Choose subclass-override when you're testing a consumer of a provider and just need controlled, predictable data flowing through it
+(e.g., testing filteredJobsProvider's filtering logic — you don't care how many times the underlying jobs provider was called, only
+what data it exposes). Choose mocktail when you're testing the notifier itself and need to verify its interaction with a dependency 
+— call counts, arguments passed, order of calls — which is exactly the JobsNotifier tests in Part 3.
+Using mocktail in widget tests would require registering a MockJobsRepository as an override, then constructing a full ProviderScope
+around the widget tree that binds jobsProvider to a container using that mock — an entire extra layer just to get the widget rendered. 
+Worse, it conflates two separate concerns: a widget test should verify what the user sees on screen given some data; a mocktail-based 
+repository call count is a completely separate concern about the notifier's internal behavior. Mixing them means a widget test failure 
+could point to either "the UI broke" or "the repository was called wrong" — you'd have to dig to find out which, defeating the point of
+separating test layers.
+
+## Question 2 — ProviderContainer and AsyncNotifier transitions
+
+container.read(jobsProvider) called immediately after container creation returns AsyncLoading synchronously — the AsyncNotifierProvider's 
+build() hasn't had a chance to run to completion yet (it's an async function, so even if it resolves quickly, at least one microtask must
+elapse). container.read(jobsProvider.future) returns a Future<List<Job>> that you can await; awaiting it pumps the event loop until build()
+completes, and only then does container.read(jobsProvider) return AsyncData with the resolved value.
+When the repository returns a Failure and the notifier re-throws, the Future returned by container.read(jobsProvider.future) rejects 
+— it completes with an error rather than a value. After that rejection, container.read(jobsProvider) returns an AsyncError instance 
+wrapping the thrown exception (and the stack trace).
+Omitting addTearDown(container.dispose) across dozens of tests means every container created during the suite stays alive for the lifetime
+of the test process. Any provider that registered an onDispose callback — such as one that subscribes to a connectivity stream or a timer
+— never has that callback invoked, so the underlying stream subscription, timer, or listener keeps running and accumulating in memory 
+across every single test, potentially causing later tests to interact with a stale, leaked subscription from an earlier test's container.
+
+## Question 3 — widget test limits and the Patrol boundary
+
+FormBuilderDateTimePicker opens a full Material date picker dialog (showDatePicker) when tapped — a separate widget subtree rendered as 
+an overlay, containing a calendar grid whose day cells are laid out dynamically based on the current month, the screen's available width,
+and today's date. tester.tap() targeting a specific day cell would need to compute or guess that cell's position or index, but the grid's 
+layout shifts depending on which month is showing and how many leading/trailing days from adjacent months are rendered — a test hardcoding
+"the 15th cell" breaks the moment the test is run in a different month, on a different screen size, or after the calendar's UI changes even
+slightly.
+PatrolFinder interacts with the real, rendered app on an actual device, so it can locate the day-of-month button by its visible text
+(e.g., "15") rather than by pixel coordinates or child index — it queries the actual rendered semantics/text at runtime, which stays 
+reliable regardless of layout shifts. The Patrol type that handles OS-native dialogs is NativeAutomator (accessed via Patrol's native 
+automation methods, e.g. tapOnPermissionDialogButton). The Flutter test engine can't see these dialogs because they're rendered by 
+the operating system itself, entirely outside the Flutter widget tree and engine's rendering surface — Flutter's test framework only 
+has visibility into its own widget tree, not OS chrome.
+The boundary falls right at the start_date field (FormBuilderDateTimePicker) in ApplyScreen. Every other field — text fields, the checkbox
+— is plain Flutter widgets whose values can be set directly via enterText() or tap() in a widget test, with no OS-level or 
+dynamically-laid-out picker involved. The shared criterion: if interacting with a field requires tapping into a system-rendered or 
+dynamically-positioned overlay outside predictable widget-tree structure, it belongs on the Patrol side; if it's a plain widget whose 
+target can be found reliably by key/type/text in the widget tree, it belongs on the widget-test side.
+
+## Question 4 — what a test proves vs what coverage measures
+
+Three things the trivial test (expect(result, isNotNull)) doesn't verify: (1) it doesn't verify the notifier reaches AsyncLoading before 
+AsyncData — it could skip straight to a synchronous return and the test wouldn't notice; (2) it doesn't verify the returned data actually
+matches what the repository provided (a notifier that silently drops or corrupts fields would still return "not null" and pass); (3) it
+doesn't verify the repository was called the correct number of times, so a notifier that calls getJobs() three times instead of once, 
+wasting network requests, would pass just as easily.
+An implementation-detail test for JobsNotifier might assert that build() internally calls a private helper method or stores an intermediate
+variable a specific way — if you refactor the internals (e.g., inline that helper) without changing behavior, the test breaks even though
+nothing user-visible changed. A behavior test asserts that container.read(jobsProvider.future) resolves to the exact list of jobs the
+repository returned — this survives any internal refactor of build()'s logic as long as the final observable state is correct.
+Running only Patrol tests isn't a valid substitute because Patrol tests are slow, run against one specific device/emulator, and only 
+exercise the happy path plus whatever branches the single scripted journey happens to hit — they won't systematically exercise edge cases
+like "repository returns Failure" or "filter set to a category with zero matching jobs," which unit tests are specifically designed to 
+isolate and check. Conversely, unit and widget tests never verify things like whether an OS permission dialog is actually handled correctly,
+whether the real API returns data in the shape the app expects, or whether navigation and state genuinely persist correctly across real 
+screen transitions on a real device — categories of integration failure that only Patrol, running the whole real system together, can catch.
+
+## Part 8:
+## Coverage percentages (`flutter test --coverage`)
+
+| File | Coverage |
+|---|---|
+| `lib/providers/jobs_notifier.dart` | 55.6% (15/27 lines) |
+| `lib/providers/job_providers.dart` | 76.7% (23/30 lines) |
+| `lib/widgets/job_card.dart` | 82.6% (19/23 lines) |
+| `lib/screens/apply_screen.dart` | 76.5% (39/51 lines) |
+
+**jobs_notifier.dart (55.6%)** — Parts 3's three tests exercise the loading→data, loading→error, and refresh-recovery paths, but only through the `NetworkFailure` and `ServerFailure` branches. The `UnknownFailure` switch case, and the "cached data pushed immediately, then live fetch still runs" branch (`if (cachedJobs.isNotEmpty)`), are never triggered — every test stubs `getCachedJobs()` to return an empty list deliberately, to keep the loading→data/error transitions clean and easy to assert on. Those paths are unit-testable gaps that could be closed with an additional test stubbing non-empty cached data.
+
+**job_providers.dart (76.7%)** — Part 4's tests only exercise `filteredJobsProvider` itself. The file also defines `searchedJobsProvider`, `visibleJobsProvider`, and `savedJobsListProvider`, none of which have dedicated unit tests, which drags down the file's overall percentage even though the one provider under test (`filteredJobsProvider`) is thoroughly covered by all three of its own tests.
+
+**job_card.dart (82.6%)** — Part 5's fixtures never set `closingDate` or `description`, so the two conditional rendering blocks (`if (job.closingDate != null)`, `if (job.description != null)`) never execute. Both fixtures used `null` for both fields deliberately, to keep the card's baseline layout predictable across tests.
+
+**apply_screen.dart (76.5%)** — Part 6's widget tests exercise every *validation* path (required, minLength, URL format) but deliberately never complete a fully valid submission — the `submit()` function's success branch (`saveAndValidate()` returning `true`, the SnackBar, `Navigator.pop`) is never reached, because that would require successfully setting the date field, which Part 6 explicitly avoids testing (the `FormBuilderDateTimePicker` interaction is unreliable in widget tests — see Question 3). This is exactly the boundary the assignment describes: Part 7's Patrol test is the layer responsible for covering the full successful submission path end-to-end, not the widget tests.
+
+## Unit test pass:
+
+PS C:\Users\alika\dev\careerhub> flutter test test/unit/
+00:06 +6: All tests passed!   
+
+## Widget Test
+PS C:\Users\alika\dev\careerhub> flutter test test/widget/
+00:17 +8: All tests passed!  
+
+## All test
+PS C:\Users\alika\dev\careerhub> flutter test --coverage
+00:14 +21: All tests passed!  
+

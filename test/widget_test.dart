@@ -44,12 +44,13 @@ import 'package:careerhub/models/auth_state.dart';
 import 'package:careerhub/providers/jobs_notifier.dart';
 import 'package:careerhub/providers/auth_notifier.dart';
 import 'package:careerhub/widgets/job_card.dart';
+import 'package:careerhub/widgets/jobs_shimmer.dart';
 
 class _FakeJobsNotifier extends JobsNotifier {
   @override
   Future<List<Job>> build() async {
     // Same delay as the original hardcoded provider, so the loading-state
-    // assertion (spinner visible immediately after pump) still holds.
+    // assertion (shimmer visible immediately after pump) still holds.
     await Future.delayed(const Duration(seconds: 1, milliseconds: 500));
 
     return [
@@ -132,17 +133,19 @@ Future<void> pumpCareerHubApp(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'shows loading spinner, then renders job cards, status badges, and nav bar',
+    'shows loading shimmer, then renders job cards, status badges, and nav bar',
         (WidgetTester tester) async {
       await pumpCareerHubApp(tester);
 
       // Immediately after the first frame, the fake notifier is still
       // "loading" — no network call, but the same artificial delay.
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      // Assignment 3.1 Part 6 replaced the loading spinner with
+      // JobsShimmer, so that's what should be on screen here now.
+      expect(find.byType(JobsShimmer), findsOneWidget);
 
       await tester.pumpAndSettle();
 
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(JobsShimmer), findsNothing);
       expect(find.byType(JobCard), findsNWidgets(4));
 
       expect(find.text('Flutter Developer'), findsOneWidget);
