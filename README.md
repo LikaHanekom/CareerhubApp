@@ -1408,3 +1408,5 @@ PS C:\Users\alika\dev\careerhub> flutter test test/widget/
 PS C:\Users\alika\dev\careerhub> flutter test --coverage
 00:14 +21: All tests passed!  
 
+## GitHub Actions workflow evidence
+![CI test passing](assets/CI-test-passing.png)
