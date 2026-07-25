@@ -1376,3 +1376,21 @@ like "repository returns Failure" or "filter set to a category with zero matchin
 isolate and check. Conversely, unit and widget tests never verify things like whether an OS permission dialog is actually handled correctly,
 whether the real API returns data in the shape the app expects, or whether navigation and state genuinely persist correctly across real 
 screen transitions on a real device — categories of integration failure that only Patrol, running the whole real system together, can catch.
+
+## Part 8:
+## Coverage percentages (`flutter test --coverage`)
+
+| File | Coverage |
+|---|---|
+| `lib/providers/jobs_notifier.dart` | 55.6% (15/27 lines) |
+| `lib/providers/job_providers.dart` | 76.7% (23/30 lines) |
+| `lib/widgets/job_card.dart` | 82.6% (19/23 lines) |
+| `lib/screens/apply_screen.dart` | 76.5% (39/51 lines) |
+
+**jobs_notifier.dart (55.6%)** — Parts 3's three tests exercise the loading→data, loading→error, and refresh-recovery paths, but only through the `NetworkFailure` and `ServerFailure` branches. The `UnknownFailure` switch case, and the "cached data pushed immediately, then live fetch still runs" branch (`if (cachedJobs.isNotEmpty)`), are never triggered — every test stubs `getCachedJobs()` to return an empty list deliberately, to keep the loading→data/error transitions clean and easy to assert on. Those paths are unit-testable gaps that could be closed with an additional test stubbing non-empty cached data.
+
+**job_providers.dart (76.7%)** — Part 4's tests only exercise `filteredJobsProvider` itself. The file also defines `searchedJobsProvider`, `visibleJobsProvider`, and `savedJobsListProvider`, none of which have dedicated unit tests, which drags down the file's overall percentage even though the one provider under test (`filteredJobsProvider`) is thoroughly covered by all three of its own tests.
+
+**job_card.dart (82.6%)** — Part 5's fixtures never set `closingDate` or `description`, so the two conditional rendering blocks (`if (job.closingDate != null)`, `if (job.description != null)`) never execute. Both fixtures used `null` for both fields deliberately, to keep the card's baseline layout predictable across tests.
+
+**apply_screen.dart (76.5%)** — Part 6's widget tests exercise every *validation* path (required, minLength, URL format) but deliberately never complete a fully valid submission — the `submit()` function's success branch (`saveAndValidate()` returning `true`, the SnackBar, `Navigator.pop`) is never reached, because that would require successfully setting the date field, which Part 6 explicitly avoids testing (the `FormBuilderDateTimePicker` interaction is unreliable in widget tests — see Question 3). This is exactly the boundary the assignment describes: Part 7's Patrol test is the layer responsible for covering the full successful submission path end-to-end, not the widget tests.
