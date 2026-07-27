@@ -1410,3 +1410,209 @@ PS C:\Users\alika\dev\careerhub> flutter test --coverage
 
 ## GitHub Actions workflow evidence
 ![CI test passing](assets/CI-test-passing.png)
+
+# Assignment-3.3
+— 2026-07-27
+
+### Question 1 — Compile-time configuration and what it means for security
+
+**Bundled JSON assets vs. `String.fromEnvironment`**
+
+An Android APK is fundamentally a ZIP-format archive. If `config.dev.json` and
+`config.prod.json` are bundled as Flutter assets, they end up as discrete,
+uncompressed (or trivially decompressed) files inside the installed package's
+`flutter_assets` directory. An attacker doesn't need any specialized reverse
+engineering skill to get at them — they only need an **archive
+extraction / APK-unpacking tool** (the general tool class here; e.g. an
+apktool-style decompiler, or in the simplest case, any standard zip/unzip
+utility, since the APK container format *is* a ZIP). Pointing that tool at the
+installed APK reproduces the asset tree byte-for-byte, including the full,
+human-readable JSON file with every key and value — API base URLs, environment
+name, feature flags, anything we put in it.
+
+A `String.fromEnvironment` value behaves completely differently. It is
+resolved by the Dart compiler *before* the app is ever built, and the result is
+folded into the compiled program as an inlined constant — not stored anywhere
+as a separate, named resource with a recognizable file structure. There is no
+`config.json` sitting in the package for a decompiler to lift out wholesale.
+Extracting it would require actually reverse-engineering the compiled
+AOT snapshot/native code to locate a scattered constant, which is a
+categorically harder and less reliable task than unzipping a folder — and it
+yields no clean, structured document the way an asset file does.
+
+**The QA-against-production accident**
+
+If a QA engineer runs against `config.prod.json` by mistake and creates three
+test accounts plus a dozen test applications through the *real* app, the
+downstream systems affected are the production ones we actually rely on:
+
+- the **production database**, now holding fabricated accounts and
+  applications mixed in with real user data,
+- any **production email/notification service**, which may send real
+  transactional emails (e.g. "application received") to real employers who
+  now see nonsense test applications,
+- **production analytics/reporting dashboards**, whose signup and application
+  metrics are now skewed by fake activity,
+- potentially any **employer-facing views**, where real employers see test
+  applicants cluttering their pipeline.
+
+This is a **test-data pollution / data-integrity incident** in production —
+not a crash, but corrupted real-world state that has to be manually cleaned
+up and may have already reached real third parties (employers) before anyone
+notices.
+
+`--dart-define-from-file` makes this visible in CI because the config file
+used for each CI step is an explicit, named, checked-in part of the workflow
+definition — anyone reviewing the PR can see exactly which secret
+(`CONFIG_DEV_JSON` vs `CONFIG_PROD_JSON`) feeds which step, and a reviewer (or
+a future you) can catch a wrong wiring before it merges. A manual local test
+run has no such artifact: the developer just types a flag (or forgets to),
+there is no reviewable record, and no one else sees the mistake before it
+happens.
+
+The one additional CI change that prevents this *entirely* (rather than just
+making it reviewable) is to **not expose the `CONFIG_PROD_JSON` secret to the
+test job at all** — using GitHub's environment/secret scoping so that only
+the build job that produces the release artifact has access to the
+production secret. If the test job's execution context structurally cannot
+see the production secret, it becomes impossible — not just unlikely — for
+tests to run against production, regardless of what anyone types.
+
+---
+
+### Question 2 — HTTP status code semantics and the 409 conflict case
+
+**Mapping `POST /api/applications` responses**
+
+| Status | User-facing message | Navigation action | Recoverability |
+|---|---|---|---|
+| 201 | "Application submitted!" confirmation | Navigate to applications list / confirmation screen | Success — nothing to resolve |
+| 400 | "Please check the details you entered." with field-level errors where possible | Stay on the form, highlight invalid fields | User-resolvable by **changing input** |
+| 401 | "Your session has expired. Please log in again." | Log out, navigate to `/login` | User-resolvable, but only by **re-authenticating** — not by retrying the same action |
+| 409 | "You have already applied for this position." | Navigate back to the job detail/applications list; disable the Apply button | **Not resolvable by the user at all** — retrying or editing input won't change the outcome |
+| 422 | "This listing is no longer accepting applications." | Navigate back to the jobs list; remove/hide the closed listing | **Not resolvable by the user** — the listing itself is gone |
+
+The distinction that matters: 400 is something the user did wrong and can
+fix; 401 requires an action (re-auth) but isn't about the request content;
+409 and 422 tell the user their intent is simply no longer achievable, and no
+amount of retrying or editing changes that.
+
+Treating 409 as a generic "something went wrong" message is a **product
+failure**, not just a missed technical detail, because the server is handing
+the client precise, actionable information — "this already happened" — and a
+generic error throws that information away. The user is left thinking the
+action failed and may retry it (which will always fail identically), when
+what they actually need to know is that they don't need to do anything
+further. Hiding this turns a piece of good news ("you're already in the
+running") into confusing friction.
+
+**Null vs. non-null `statusCode`**
+
+`e.response?.statusCode == null` means the client never got a response from
+the server at all — the request either never left the device, never
+reached the server, or timed out waiting. `e.response?.statusCode == 503`
+means the server *did* receive the request and explicitly told us it's
+unavailable. These need different messages because the appropriate next step
+differs: a 503 implies a server-side condition (overload, maintenance) that
+retrying shortly will likely resolve; a null status implies a client-side
+connectivity problem that no amount of server-side recovery will fix.
+
+The `DioExceptionType` values that correspond to a null `statusCode`:
+- `connectionTimeout`, `sendTimeout`, `receiveTimeout` — the request was
+  sent but no response arrived in time. Appropriate action: allow retry,
+  optionally suggest checking connection quality.
+- `connectionError` — the request never reached the server at all (e.g. DNS
+  failure, no network). Appropriate action: prompt the user to check their
+  network connection before retrying.
+- `cancel` — the request was deliberately cancelled (e.g. screen disposed
+  mid-request); no user-facing error should be shown at all.
+
+---
+
+### Question 3 — WebSocket trade-offs and the real-time threshold for CareerHub
+
+**Comparing the three approaches**
+
+| Approach | Battery impact | Bandwidth | Latency |
+|---|---|---|---|
+| HTTP polling every 30s | Low-moderate — periodic radio wake every 30s | Low — 2 requests/min, but each pays full HTTP header overhead even when nothing changed | Up to 30s |
+| HTTP polling every 5s | Noticeably higher — frequent radio/network stack wake-ups drain battery faster | ~6x the 30s option, mostly wasted on empty polls | Up to 5s |
+| Persistent WebSocket | Efficient after the initial handshake — one long-lived connection instead of repeated wake-ups, though periodic keep-alive frames still cost a little | Lowest overall — data only flows when an actual status change occurs | Near-instant (sub-second, event-driven) |
+
+For the **initial CareerHub release**, I'd implement the persistent
+WebSocket (SignalR) connection. The deciding factor is that application
+status changes are emotionally significant to a JobSeeker (interview, offer,
+rejection) — the value of near-instant notification is high relative to
+frequent-polling's battery cost, and unlike 5-second polling, the WebSocket's
+bandwidth cost doesn't scale with how long the screen stays open. 30-second
+polling would be an acceptable *fallback* if the Hub isn't available, but as
+a primary design it under-serves the moment that matters most to the user.
+
+**The tunnel scenario**
+
+When the phone loses connectivity in the tunnel, the underlying transport
+fails and `HubConnection`'s **`withAutomaticReconnect()`** configuration
+takes over: it detects the drop, fires the `onreconnecting` callback
+immediately, and begins retrying the connection on a backoff schedule
+(short intervals at first, lengthening if the outage persists). During the
+outage, the `/applications` screen simply keeps showing whatever statuses it
+had *before* the tunnel — no updates arrive, because no connection exists to
+deliver them.
+
+When connectivity returns, `HubConnection` automatically reconnects and
+fires `onreconnected`. Critically, SignalR does **not** replay events that
+occurred while disconnected — the three status changes the employer made
+during the outage were never queued for later delivery. So immediately after
+reconnecting, the screen would still show stale data unless the app
+explicitly re-fetches state on `onreconnected` (e.g. invalidating the
+applications provider) to reconcile with the server's current truth, rather
+than assuming the Hub delivered everything it missed.
+
+---
+
+### Question 4 — The two Flutter error surfaces
+
+**What each surface catches**
+
+`FlutterError.onError` catches synchronous exceptions thrown during
+Flutter's own build/layout/paint pipeline — errors the framework itself
+raises while doing its job. **CareerHub example:** `JobDetailScreen`'s
+`build()` method does `job.employer!.name` assuming the API always returns
+an employer object, but for one listing the API returns a partial job with
+`employer: null`. The null-check failure happens synchronously inside
+`build()`, is raised by the framework, and is caught by
+`FlutterError.onError` — it is not caught by `runZonedGuarded`.
+
+`runZonedGuarded`'s second argument catches Dart errors that occur
+*asynchronously*, outside any widget's build call stack, with no surrounding
+`try/catch` to catch them. **CareerHub example:** `ApplicationHubService`'s
+`onclose` callback fires an unawaited cleanup call — `_persistLastSeen()`
+(an `async` function) — without `await`. If that Future later rejects, the
+rejection happens inside a detached microtask with nothing awaiting it; it
+never passes through Flutter's build pipeline at all, so
+`FlutterError.onError` never sees it. It surfaces only in the zone's error
+handler.
+
+**Why the dev/prod gate must not be inverted**
+
+If crash reporting **forwarded in development**, every local debugging
+session — hot-reload artifacts, half-finished feature branches, deliberately
+triggered test errors — would flood the production Crashlytics/Sentry
+dashboard, drowning out real signal from actual users and potentially
+burning through the service's quota on noise instead of real incidents.
+
+If crash reporting only **printed to console in production**, the team loses
+all visibility into real user crashes — no developer is watching a
+production user's device console, so genuine bugs affecting real people
+would go completely undetected and unfixed.
+
+The gate is controlled by **`AppConfig.isProduction`**, which must be a
+**compile-time constant** (built from `String.fromEnvironment` at build
+time), not a runtime flag stored in shared preferences, for two reasons:
+first, a shared-preferences flag lives on the device and could fail to load
+before an early startup crash occurs — exactly the kind of crash we most need
+to catch — or could be tampered with; second, a compile-time constant
+guarantees the binding between "this specific build" and "this specific
+environment" deterministically, so a production build can never accidentally
+behave like a dev build due to leftover state from a prior QA session or user
+interference.
