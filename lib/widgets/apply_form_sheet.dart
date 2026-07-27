@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/job.dart';
 import '../providers/applications_notifier.dart';
+import '../providers/auth_notifier.dart';
+import '../models/auth_state.dart';
 
 class ApplyFormSheet extends ConsumerStatefulWidget {
   final Job job;
@@ -51,7 +53,8 @@ class _ApplyFormSheetState extends ConsumerState<ApplyFormSheet> {
 
     try {
       // Retrieve the current applicant/user ID (adjust based on your actual provider setup)
-      final currentUserId = ref.read(authRepositoryProvider).currentUser?.id ?? '';
+      final authState = ref.read(authProvider).value;
+      final currentUserId = authState is Authenticated ? authState.user.id : '';
 
       await ref.read(applicationsProvider.notifier).apply(
         applicantId: currentUserId,
