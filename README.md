@@ -1616,3 +1616,58 @@ guarantees the binding between "this specific build" and "this specific
 environment" deterministically, so a production build can never accidentally
 behave like a dev build due to leftover state from a prior QA session or user
 interference.
+
+## Release Pipeline
+
+The `release.yml` workflow triggers on every push to `main` and produces a release
+Android App Bundle (`app-release.aab`) as a workflow artifact. It runs as a separate
+job from `flutter_test.yml`, which is the quality gate that runs on every push and
+pull request.
+
+### Signing gap
+
+The AAB produced by this pipeline is **unsigned**. The Play Store requires all
+uploaded bundles to be signed with a release keystore. Signing is not yet implemented
+in this workflow — it is documented here as the next step.
+
+To enable signing, two pieces of information must be stored as GitHub Actions secrets:
+
+1. **`KEYSTORE_BASE64`** — the release keystore file (`.jks` or `.keystore`), base64-encoded.
+   GitHub secrets only accept text, so the binary keystore file must be encoded
+   (`base64 -i release-key.jks | pbcopy` or equivalent) before being pasted into the
+   secret value. In the workflow, this would be decoded back to a file with a step like:
+```yaml
+   - name: Decode keystore
+     run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/release-key.jks
+```
+
+2. **`KEYSTORE_CREDENTIALS`** (or split into `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
+   `KEY_PASSWORD`) — the store password, key alias, and key password needed to unlock
+   the keystore and sign the bundle.
+
+### Where these are consumed
+
+In `android/app/build.gradle`, a `signingConfigs` block reads these values (typically
+via a `key.properties` file generated from the secrets, or directly from environment
+variables) and applies them to the `release` build type:
+
+```gradle
+signingConfigs {
+    release {
+        storeFile file(System.getenv("KEYSTORE_PATH") ?: "release-key.jks")
+        storePassword System.getenv("KEYSTORE_PASSWORD")
+        keyAlias System.getenv("KEY_ALIAS")
+        keyPassword System.getenv("KEY_PASSWORD")
+    }
+}
+buildTypes {
+    release {
+        signingConfig signingConfigs.release
+    }
+}
+```
+
+The workflow would need an additional step before `flutter build appbundle` to write
+these environment variables (or a `key.properties` file) from the GitHub secrets, and
+the keystore file itself would need to be decoded to disk at the path referenced by
+`storeFile`. This is left for a future assignment.
