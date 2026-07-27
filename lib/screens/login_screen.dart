@@ -25,6 +25,7 @@ class LoginScreen extends HookConsumerWidget {
     };
 
     void submit() {
+      //debugPrint('LOGIN BUTTON TAPPED');
       ref.read(authProvider.notifier).login(
         usernameController.text.trim(),
         passwordController.text,

@@ -1,6 +1,8 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../data/api_result.dart';
 import '../data/application_repository.dart';
+import '../data/auth_repository.dart';
+import '../providers/auth_provider.dart'; // for onUnauthenticatedProvider/ for onUnauthenticatedProvider
 import '../models/job_application.dart';
 import '../models/job.dart';
 
@@ -11,6 +13,8 @@ class ApplicationsNotifier extends _$ApplicationsNotifier {
   @override
   Future<List<JobApplication>> build() async {
     final repository = ref.watch(applicationsRepositoryProvider);
+    final authRepository = ref.read(authRepositoryProvider);
+    final onUnauthenticated = ref.read(onUnauthenticatedProvider);
 
     final cachedData = repository.getCachedApplications();
 
@@ -19,6 +23,12 @@ class ApplicationsNotifier extends _$ApplicationsNotifier {
     }
 
     final result = await repository.fetchAndCacheApplications();
+
+    if (result case ServerFailure(statusCode: 401)) {
+      await authRepository.logout();
+      onUnauthenticated();
+      throw Exception('Your session has expired. Please log in again.');
+    }
 
     return switch (result) {
       Success(:final data) => data,
@@ -37,7 +47,7 @@ class ApplicationsNotifier extends _$ApplicationsNotifier {
 
   Future<void> apply({
     required Job job,
-    required String applicantId, // new — threaded through to the repository
+    required String applicantId,
     required String fullName,
     required String email,
     String? phone,
@@ -48,6 +58,9 @@ class ApplicationsNotifier extends _$ApplicationsNotifier {
     required int noticePeriodWeeks,
   }) async {
     final repository = ref.read(applicationsRepositoryProvider);
+    final authRepository = ref.read(authRepositoryProvider);
+    final onUnauthenticated = ref.read(onUnauthenticatedProvider);
+
     final result = await repository.applyToJob(
       job: job,
       applicantId: applicantId,
@@ -60,6 +73,12 @@ class ApplicationsNotifier extends _$ApplicationsNotifier {
       availableImmediately: availableImmediately,
       noticePeriodWeeks: noticePeriodWeeks,
     );
+
+    if (result case ServerFailure(statusCode: 401)) {
+      await authRepository.logout();
+      onUnauthenticated();
+      throw Exception('Your session has expired. Please log in again.');
+    }
 
     switch (result) {
       case Success():

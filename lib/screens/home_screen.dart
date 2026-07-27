@@ -12,6 +12,7 @@ import '../providers/saved_jobs_notifier.dart';
 import '../providers/filtered_applications_provider.dart';
 import '../providers/auth_notifier.dart';
 import '../widgets/jobs_shimmer.dart';
+//import '../config/app_config.dart';
 
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -92,6 +93,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+         /* Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              'env: ${AppConfig.environment} | url: ${AppConfig.apiBaseUrl}',
+              style: const TextStyle(fontSize: 10, color: Colors.grey),
+            ),
+          ),*/
           const _OfflineBannerArea(),
           _buildSearchField(),
           const SizedBox(height: 8),

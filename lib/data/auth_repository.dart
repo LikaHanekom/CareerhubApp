@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../models/user.dart';
@@ -93,9 +94,10 @@ class AuthRepository {
   }
 
   Future<ApiResult<User>> login(String username, String password) async {
+    //debugPrint('LOGIN METHOD ENTERED: $username');
     try {
       final response = await _dio.post(
-        '/auth/login',
+        '/api/v1/auth/login',
         data: {'username': username, 'password': password},
       );
 
@@ -113,6 +115,7 @@ class AuthRepository {
 
       return const ServerFailure('Unexpected response from server.', 0);
     } on DioException catch (e) {
+      debugPrint('LOGIN DIO EXCEPTION: type=${e.type}, status=${e.response?.statusCode}, message=${e.message}');
       final statusCode = e.response?.statusCode;
       // AuthController.Login only ever returns 401 for bad credentials
       // (`if (result is null) return Unauthorized();`) — no 400 case
@@ -135,6 +138,7 @@ class AuthRepository {
         ),
       };
     } catch (e) {
+      //debugPrint('LOGIN UNKNOWN EXCEPTION: $e');
       return UnknownFailure('An unexpected error occurred: $e');
     }
   }
@@ -166,7 +170,7 @@ class AuthRepository {
     // so the shape is ready if /auth/refresh is added later.
     try {
       final response = await _dio.post(
-        '/auth/refresh',
+        '/api/v1/auth/refresh',
         data: {'refreshToken': refreshToken},
       );
 
@@ -193,7 +197,7 @@ class AuthRepository {
     required String role,
   }) async {
     try {
-      final response = await _dio.post('/auth/register', data: {
+      final response = await _dio.post('/api/v1/auth/register', data: {
         'username': username,
         'email': email,
         'password': password,

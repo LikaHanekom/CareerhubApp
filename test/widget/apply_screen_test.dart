@@ -4,15 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:careerhub/models/auth_state.dart';
 import 'package:careerhub/models/user.dart';
+import 'package:careerhub/models/job.dart';
 import 'package:careerhub/providers/auth_notifier.dart';
+import 'package:careerhub/providers/jobs_notifier.dart';
 import 'package:careerhub/screens/apply_screen.dart';
 
 const _testEmail = 'test@example.com';
 
-// Subclass-override pattern: hardcode build() to return a known
-// Authenticated state synchronously, so ApplyScreen's ref.read(authProvider)
-// resolves to a controlled user without touching secure storage, JWTs,
-// or biometrics.
 class FakeAuthNotifier extends AuthNotifier {
   @override
   Future<AuthState> build() async {
@@ -22,17 +20,36 @@ class FakeAuthNotifier extends AuthNotifier {
   }
 }
 
+// Same subclass-override pattern as FakeAuthNotifier: ApplyScreen watches
+// jobsProvider to resolve jobId -> Job, so the provider must resolve
+// synchronously to a list containing a job with id 'job-1' — otherwise
+// the screen sits on jobsAsync.when(loading: ...) forever and none of
+// _ApplyForm's fields ever get built.
+class FakeJobsNotifier extends JobsNotifier {
+  @override
+  Future<List<Job>> build() async {
+    return [
+      Job(
+        id: 'job-1',
+        title: 'Test Job',
+        company: 'Test Co',
+        location: 'Remote',
+        employmentType: 'Full-time',
+        isOpen: true,
+      ),
+    ];
+  }
+}
+
 Future<Widget> _buildSubject() async {
   final container = ProviderContainer(
-    overrides: [authProvider.overrideWith(FakeAuthNotifier.new)],
+    overrides: [
+      authProvider.overrideWith(FakeAuthNotifier.new),
+      jobsProvider.overrideWith(FakeJobsNotifier.new),
+    ],
   );
-  // ApplyScreen reads authProvider with ref.read (one-time), not
-  // ref.watch — so if the provider is still AsyncLoading on the first
-  // build, userEmail is locked in as null forever. Awaiting the future
-  // here ensures authProvider has already resolved before the widget
-  // tree is ever pumped, matching how a real user only reaches this
-  // screen after login has long since settled.
   await container.read(authProvider.future);
+  await container.read(jobsProvider.future);
 
   return UncontrolledProviderScope(
     container: container,
@@ -110,7 +127,7 @@ void main() {
           );
         });
 
-    testWidgets('portfolio URL left empty passes validation', (tester) async {
+    testWidgets('linkedin URL left empty passes validation', (tester) async {
       await tester.pumpWidget(await _buildSubject());
       await tester.pumpAndSettle();
 
@@ -119,12 +136,12 @@ void main() {
       expect(find.text('Enter a valid URL.'), findsNothing);
     });
 
-    testWidgets('portfolio URL with an invalid value shows a URL error',
+    testWidgets('linkedin URL with an invalid value shows a URL error',
             (tester) async {
           await tester.pumpWidget(await _buildSubject());
           await tester.pumpAndSettle();
 
-          await _enterTextInField(tester, 'Portfolio URL (optional)', 'not-a-url');
+          await _enterTextInField(tester, 'LinkedIn URL (optional)', 'not-a-url');
           await _tapSubmit(tester);
 
           expect(find.text('Enter a valid URL.'), findsOneWidget);

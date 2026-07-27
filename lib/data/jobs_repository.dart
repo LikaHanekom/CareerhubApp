@@ -65,21 +65,28 @@ class JobsRepository {
 
       return Success(jobs);
     } on DioException catch (e) {
-      return switch (e.type) {
-        DioExceptionType.connectionTimeout ||
-        DioExceptionType.sendTimeout ||
-        DioExceptionType.receiveTimeout ||
-        DioExceptionType.connectionError =>
-            NetworkFailure('No internet connection. Please check your network.'),
-        DioExceptionType.badResponse =>
-            ServerFailure(
-              'The server returned an error.',
-              e.response?.statusCode ?? 0,
-            ),
-        _ => UnknownFailure('Something went wrong while fetching jobs.'),
+      final statusCode = e.response?.statusCode;
+
+      if (statusCode == null) {
+        return switch (e.type) {
+          DioExceptionType.connectionError => const NetworkFailure(
+              'Unable to reach the server. Please check your network connection.'),
+          DioExceptionType.connectionTimeout ||
+          DioExceptionType.receiveTimeout =>
+          const NetworkFailure('The connection timed out. Please try again.'),
+          _ => const UnknownFailure('Something went wrong while fetching jobs.'),
+        };
+      }
+
+      return switch (statusCode) {
+        401 => const ServerFailure('Your session has expired. Please log in again.', 401),
+        404 => const ServerFailure('No jobs were found.', 404),
+        503 => const ServerFailure(
+            'The server is temporarily unavailable. Please try again shortly.', 503),
+        _ => ServerFailure('The server returned an error (status $statusCode).', statusCode),
       };
     } catch (e) {
-      return UnknownFailure('Something went wrong. Please try again.');
+      return const UnknownFailure('Something went wrong. Please try again.');
     }
   }
 
