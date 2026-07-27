@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Write production config
+        run: echo "${{ secrets.CONFIG_PROD_JSON }}" > config.prod.json
+
+      - name: Generate code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
+      - name: Write dev config for tests
+        run: echo "${{ secrets.CONFIG_DEV_JSON }}" > config.dev.json
+
+      - name: Run tests (dev config)
+        run: flutter test --dart-define-from-file=config.dev.json
+
+      - name: Build release App Bundle
+        run: flutter build appbundle --release --dart-define-from-file=config.prod.json
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30

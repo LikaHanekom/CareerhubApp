@@ -4,7 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../models/user.dart';
 import 'api_result.dart';
-import 'dio_provider.dart' show apiBaseUrl;
+import '../config/app_config.dart';
 
 part 'auth_repository.g.dart';
 
@@ -31,7 +31,7 @@ const _refreshTokenKey = 'refresh_token';
 @riverpod
 AuthRepository authRepository(Ref ref) {
   return AuthRepository(
-    dio: Dio(BaseOptions(baseUrl: apiBaseUrl)),
+    dio: Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)),
     storage: const FlutterSecureStorage(),
   );
 }

@@ -11,6 +11,8 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+config.dev.json
+config.prod.json
 
 # IntelliJ related
 *.iml
