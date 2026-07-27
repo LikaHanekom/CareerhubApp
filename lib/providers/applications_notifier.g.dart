@@ -34,7 +34,7 @@ final class ApplicationsNotifierProvider
 }
 
 String _$applicationsNotifierHash() =>
-    r'6e7702f77e30b1bb9312e179c230ff5f4137e31b';
+    r'f03e5b96ec813968a39a508fffab00f0f1a41667';
 
 abstract class _$ApplicationsNotifier
     extends $AsyncNotifier<List<JobApplication>> {

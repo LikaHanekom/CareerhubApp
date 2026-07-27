@@ -11,8 +11,8 @@ import 'package:careerhub/main.dart' as app;
 // Replace with real seed credentials from your backend's seed data.
 // Never commit real production credentials.
 // ---------------------------------------------------------------------
-const _testUsername = 'alika'; // TODO: replace with your seeded test username
-const _testPassword = 'REPLACE_WITH_REAL_SEED_PASSWORD';
+const _testUsername = 'alika';
+const _testPassword = 'password123';
 
 void main() {
   patrolTest(
