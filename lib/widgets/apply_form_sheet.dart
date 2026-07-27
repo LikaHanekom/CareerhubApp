@@ -50,7 +50,11 @@ class _ApplyFormSheetState extends ConsumerState<ApplyFormSheet> {
     setState(() => _submitting = true);
 
     try {
+      // Retrieve the current applicant/user ID (adjust based on your actual provider setup)
+      final currentUserId = ref.read(authRepositoryProvider).currentUser?.id ?? '';
+
       await ref.read(applicationsProvider.notifier).apply(
+        applicantId: currentUserId,
         job: widget.job,
         fullName: _fullNameController.text.trim(),
         email: _emailController.text.trim(),
