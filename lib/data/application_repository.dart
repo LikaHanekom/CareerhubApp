@@ -94,6 +94,7 @@ class ApplicationsRepository {
 
   Future<ApiResult<void>> applyToJob({
     required Job job,
+    required String applicantId,
     required String fullName,
     required String email,
     String? phone,
@@ -110,7 +111,7 @@ class ApplicationsRepository {
           'jobListingId': job.id,
           // Same placeholder used in fetchAndCacheApplications — swap
           // both out together once real auth exists.
-          'applicantId': 'a1111111-1111-1111-1111-111111111111',
+          'applicantId': applicantId,
           'fullName': fullName,
           'email': email,
           'phone': phone,
