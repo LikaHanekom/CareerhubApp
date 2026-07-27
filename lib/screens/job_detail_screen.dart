@@ -75,9 +75,8 @@ class _JobDetailBody extends ConsumerWidget {
               child: Text(job.title, style: textTheme.headlineSmall),
             ),
             IconButton(
-              icon: Icon(
-                isSaved ? Icons.bookmark : Icons.bookmark_border,
-              ),
+              icon: Icon(isSaved ? Icons.bookmark : Icons.bookmark_border),
+              tooltip: isSaved ? 'Remove from saved jobs' : 'Save job',
               onPressed: () {
                 ref.read(savedJobsProvider.notifier).toggle(job.id);
               },
@@ -107,6 +106,9 @@ class _JobDetailBody extends ConsumerWidget {
           onPressed: job.canApply
               ? () => context.push('/jobs/${job.id}/apply')
               : null,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(64, 48),
+          ),
           child: Text(job.canApply ? 'Apply now' : 'Applications closed'),
         ),
       ],

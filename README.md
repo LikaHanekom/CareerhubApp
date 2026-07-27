@@ -1671,3 +1671,82 @@ The workflow would need an additional step before `flutter build appbundle` to w
 these environment variables (or a `key.properties` file) from the GitHub secrets, and
 the keystore file itself would need to be decoded to disk at the path referenced by
 `storeFile`. This is left for a future assignment.
+
+## Part 8
+## Accessibility Audit
+
+### Findings (before fixes)
+
+| Screen | Tap targets <48dp | Icon buttons missing semanticsLabel | Decorative images missing ExcludeSemantics |
+|---|---|---|---|
+| /jobs | 0 | 0 | 0 |
+| /jobs/:id | 0 | 1 (bookmark IconButton) | 1 (search_off icon) |
+| /apply/:jobId | 0 | 0 | 0 |
+| /applications | 0 | 0 | 1 (error_outline icon) |
+
+Additional finding: `ApplicationStatusBadge` conveys application status via
+a color-coded container plus visible text. The text label means this is not
+a strict color/icon-only violation, but the label lacked semantic context
+(a screen reader would announce only "Pending" rather than identifying it
+as a status). Addressed below as the third required fix.
+
+### Fixes applied (minimum 3 required)
+
+1. **Icon button missing semanticsLabel** — `JobDetailScreen`'s bookmark
+   toggle `IconButton` had no `tooltip`/`semanticsLabel`, so a screen reader
+   announced only "button." Added a `tooltip` that reflects the current
+   saved state ("Save job" / "Remove from saved jobs").
+
+2. **Apply button tap target** — `FilledButton` on `JobDetailScreen`'s
+   "Apply now" action had no explicit minimum size. Added
+   `style: FilledButton.styleFrom(minimumSize: const Size(64, 48))` to
+   guarantee the 48x48dp minimum regardless of theme.
+
+3. **Status indicator semantics** — `ApplicationStatusBadge` wrapped in a
+   `Semantics(label: 'Application status: <status>')` so the status is
+   announced with context ("Application status: Pending") rather than the
+   bare status word alone.
+
+### Remaining unresolved findings (optional, not fixed)
+
+- `Icon(Icons.search_off)` in `JobDetailScreen`'s "no job found" state is
+  decorative and not wrapped in `ExcludeSemantics`.
+- `Icon(Icons.error_outline)` in `ApplicationsScreen`'s error state is
+  decorative and not wrapped in `ExcludeSemantics`.
+
+Both are low priority: neither is interactive, and both sit directly next
+to explanatory text that already conveys the same information.
+
+## Release Build Evidence
+
+### APK size analysis
+Built with: `flutter build apk --release --analyze-size --target-platform=android-arm64 --dart-define-from-file=config.prod.json`
+
+- **Total APK size:** 22.6 MB
+- **10 MB threshold:** exceeded (more than double the recommended initial-install size over mobile data)
+
+**Three largest contributors:**
+1. `lib/arm64-v8a` (compiled Dart AOT code + native libs) — 19 MB
+    - Largest sub-contributors: `package:flutter` (3 MB), `dart:mixin_deduplication` (385 KB), `dart:core` (292 KB)
+2. `classes.dex` (compiled Kotlin/Java bytecode from plugins and Android framework bindings) — 668 KB
+3. `resources.arsc` (compiled Android resource table) — 264 KB
+
+**Lighter-alternative candidate:** `isar_community` is a full embedded
+database (63 KB of Dart AOT code alone, plus native library weight) used
+here solely for local caching of jobs/applications. If the caching use case
+doesn't need Isar's indexing/query features, replacing it with a lighter
+`sqflite`- or `shared_preferences`-based cache would reduce both Dart code
+size and native library footprint.
+
+### App Bundle (AAB)
+Built with: `flutter build appbundle --release --dart-define-from-file=config.prod.json`
+
+- **AAB size:** 56.2 MB
+
+Note: this AAB is larger than the arm64-only APK measured above (22.6 MB)
+because the APK was built for a single target architecture
+(`--target-platform=android-arm64`) as required for size analysis, while
+the AAB bundles all supported ABIs (arm64-v8a, armeabi-v7a, x86_64) plus
+all resource densities. Google Play splits the AAB into smaller per-device
+APKs only at actual distribution time — so a real end-user download would
+be closer to the single-ABI APK size, not the full AAB size.
