@@ -75,17 +75,24 @@ class ApplicationsRepository {
         response.statusCode ?? 0,
       );
     } on DioException catch (e) {
-      return switch (e.type) {
-        DioExceptionType.connectionTimeout ||
-        DioExceptionType.sendTimeout ||
-        DioExceptionType.receiveTimeout ||
-        DioExceptionType.connectionError =>
-            NetworkFailure('No internet connection. Please check your network.'),
-        DioExceptionType.badResponse => ServerFailure(
-          'The server returned an error.',
-          e.response?.statusCode ?? 0,
-        ),
-        _ => UnknownFailure('Something went wrong while fetching applications.'),
+      final statusCode = e.response?.statusCode;
+
+      if (statusCode == null) {
+        return switch (e.type) {
+          DioExceptionType.connectionError => const NetworkFailure(
+              'Unable to reach the server. Please check your network connection.'),
+          DioExceptionType.connectionTimeout ||
+          DioExceptionType.receiveTimeout =>
+          const NetworkFailure('The connection timed out. Please try again.'),
+          _ => const UnknownFailure('Something went wrong while fetching applications.'),
+        };
+      }
+
+      return switch (statusCode) {
+        401 => const ServerFailure('Your session has expired. Please log in again.', 401),
+        503 => const ServerFailure(
+            'The server is temporarily unavailable. Please try again shortly.', 503),
+        _ => ServerFailure('The server returned an error (status $statusCode).', statusCode),
       };
     } catch (e) {
       return UnknownFailure('An unexpected error occurred: $e');
@@ -131,37 +138,28 @@ class ApplicationsRepository {
       final statusCode = e.response?.statusCode;
       final serverMessage = _extractErrorMessage(e.response?.data);
 
-      // Map your controller's specific exceptions to readable messages.
-      if (statusCode == 400) {
-        return ServerFailure(
-          serverMessage ?? 'This listing is no longer accepting applications.',
-          400,
-        );
-      }
-      if (statusCode == 409) {
-        return ServerFailure(
-          serverMessage ?? 'You have already applied for this job.',
-          409,
-        );
-      }
-      if (statusCode == 429) {
-        return const ServerFailure(
-          'Too many attempts. Please wait a moment and try again.',
-          429,
-        );
+      if (statusCode == null) {
+        return switch (e.type) {
+          DioExceptionType.connectionError => const NetworkFailure(
+              'Unable to reach the server. Please check your network connection.'),
+          DioExceptionType.connectionTimeout ||
+          DioExceptionType.receiveTimeout =>
+          const NetworkFailure('The connection timed out. Please try again.'),
+          _ => UnknownFailure(serverMessage ?? 'Something went wrong while applying.'),
+        };
       }
 
-      return switch (e.type) {
-        DioExceptionType.connectionTimeout ||
-        DioExceptionType.sendTimeout ||
-        DioExceptionType.receiveTimeout ||
-        DioExceptionType.connectionError =>
-            NetworkFailure('No internet connection. Please check your network.'),
-        DioExceptionType.badResponse => ServerFailure(
-          serverMessage ?? 'The server returned an error.',
-          statusCode ?? 0,
-        ),
-        _ => UnknownFailure(serverMessage ?? 'Something went wrong while applying.'),
+      return switch (statusCode) {
+        400 => ServerFailure(serverMessage ?? 'Your submission contains invalid data.', 400),
+        401 => const ServerFailure('Your session has expired. Please log in again.', 401),
+        409 => const ServerFailure('You have already applied for this position.', 409),
+        422 => const ServerFailure(
+            'This listing is no longer accepting applications.', 422),
+        429 => const ServerFailure(
+            'Too many attempts. Please wait a moment and try again.', 429),
+        503 => const ServerFailure(
+            'The server is temporarily unavailable. Please try again shortly.', 503),
+        _ => ServerFailure(serverMessage ?? 'The server returned an error.', statusCode),
       };
     } catch (e) {
       return UnknownFailure('An unexpected error occurred: $e');
