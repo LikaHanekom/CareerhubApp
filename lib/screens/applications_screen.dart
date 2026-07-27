@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/application_status.dart';
+import '../providers/application_hub_provider.dart'; // ← this line
 import '../providers/applications_filter_notifier.dart';
 import '../providers/applications_notifier.dart';
 import '../providers/connectivity_provider.dart';
@@ -13,7 +14,8 @@ class ApplicationsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Watch the derived filtered provider
+    ref.watch(applicationHubProvider); // ← this line, first in build()
+
     final filteredAppsAsync = ref.watch(filteredApplicationsProvider);
     final activeFilter = ref.watch(applicationsFilterProvider);
 
