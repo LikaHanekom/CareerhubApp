@@ -90,14 +90,22 @@ class AuthRepository {
         as String? ??
         '';
 
-    return User(id: id, email: username, displayName: username);
+    // ClaimTypes.Role serializes as the long URI form in the token, same
+    // reasoning as id/username above — AuthService.GenerateToken uses
+    // ClaimTypes.Role, not the short JWT "role" claim name.
+    final role = payload['role'] as String? ??
+        payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']
+        as String? ??
+        'candidate';
+    debugPrint('[DEBUG] Decoded role: "$role" from payload: $payload');
+    return User(id: id, email: username, fullName: username, role: role);
   }
 
   Future<ApiResult<User>> login(String username, String password) async {
     //debugPrint('LOGIN METHOD ENTERED: $username');
     try {
       final response = await _dio.post(
-        '/api/v1/auth/login',
+        'auth/login',
         data: {'username': username, 'password': password},
       );
 
@@ -170,7 +178,7 @@ class AuthRepository {
     // so the shape is ready if /auth/refresh is added later.
     try {
       final response = await _dio.post(
-        '/api/v1/auth/refresh',
+        'auth/refresh',
         data: {'refreshToken': refreshToken},
       );
 
@@ -197,7 +205,7 @@ class AuthRepository {
     required String role,
   }) async {
     try {
-      final response = await _dio.post('/api/v1/auth/register', data: {
+      final response = await _dio.post('auth/register', data: {
         'username': username,
         'email': email,
         'password': password,

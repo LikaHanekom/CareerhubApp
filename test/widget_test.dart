@@ -99,7 +99,8 @@ class _FakeAuthNotifier extends AuthNotifier {
       user: User(
         id: 'test-user-1',
         email: 'test@example.com',
-        displayName: 'Test User',
+        fullName: 'Test User',
+        role: 'candidate',
       ),
     );
   }
@@ -163,6 +164,7 @@ void main() {
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.widgetWithText(NavigationDestination, 'Jobs'), findsOneWidget);
       expect(find.widgetWithText(NavigationDestination, 'Saved'), findsOneWidget);
+      expect(find.widgetWithText(NavigationDestination, 'Applications'), findsOneWidget);
     },
   );
 

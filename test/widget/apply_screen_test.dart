@@ -15,7 +15,12 @@ class FakeAuthNotifier extends AuthNotifier {
   @override
   Future<AuthState> build() async {
     return const Authenticated(
-      user: User(id: '1', email: _testEmail, displayName: 'Test User'),
+      user: User(
+        id: '1',
+        email: _testEmail,
+        fullName: 'Test User',
+        role: 'candidate',
+      ),
     );
   }
 }

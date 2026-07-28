@@ -1,35 +1,15 @@
 import 'package:dio/dio.dart';
 import 'package:isar_community/isar.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import '../models/create_job_request.dart';
 import 'job_dto.dart';
 import 'job_cache.dart';
 import '../models/job.dart';
 import '../core/isar_provider.dart';
 import 'api_result.dart';
+import 'dio_provider.dart';
 
 part 'jobs_repository.g.dart';
-
-@riverpod
-Dio dio(Ref ref) {
-  const baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:5011/api/v1/',
-  );
-
-  final dio = Dio(
-    BaseOptions(
-      baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 5),
-    ),
-  );
-
-  dio.interceptors.add(
-    LogInterceptor(requestBody: true, responseBody: true),
-  );
-
-  return dio;
-}
 
 @riverpod
 JobsRepository jobsRepository(Ref ref) {
@@ -52,16 +32,30 @@ class JobsRepository {
     return cached.map(_toDomain).toList();
   }
 
-  Future<ApiResult<List<Job>>> getJobs() async {
+  Future<ApiResult<List<Job>>> getJobs({
+    String? companyId,
+    bool includeInactive = false,
+  }) async {
     try {
-      final response = await _dio.get('jobs');
+      final response = await _dio.get(
+        'jobs',
+        queryParameters: {
+          if (companyId != null) 'companyId': companyId,
+          if (includeInactive) 'includeInactive': includeInactive,
+        },
+      );
       final body = response.data as Map<String, dynamic>;
       final (:jobs, :totalCount) = _parseJobsResponse(body);
 
-      await _isar.writeTxn(() async {
-        await _isar.jobCaches.clear();
-        await _isar.jobCaches.putAll(jobs.map(_toCache).toList());
-      });
+      // Only overwrite the shared cache for the default (job-seeker) fetch.
+      // An employer's own dashboard fetch is a narrower slice of data and
+      // shouldn't clobber the general jobs cache used for offline browsing.
+      if (companyId == null) {
+        await _isar.writeTxn(() async {
+          await _isar.jobCaches.clear();
+          await _isar.jobCaches.putAll(jobs.map(_toCache).toList());
+        });
+      }
 
       return Success(jobs);
     } on DioException catch (e) {
@@ -103,4 +97,38 @@ class JobsRepository {
   Job _toDomain(JobCache cache) => cache.toDomain();
 
   JobCache _toCache(Job job) => JobCache.fromDomain(job);
+
+  Future<ApiResult<Job>> createJob(CreateJobRequest request) async {
+    try {
+      final response = await _dio.post('jobs', data: request.toJson());
+
+      if (response.statusCode == 201) {
+        final dto = JobDto.fromJson(response.data as Map<String, dynamic>);
+        return Success(Job.fromDto(dto));
+      }
+
+      return const ServerFailure('Unexpected response from server.', 0);
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      if (statusCode == 400) {
+        return ServerFailure(
+          'Please check the listing details and try again.',
+          400,
+        );
+      }
+      if (statusCode == 401) {
+        return const ServerFailure('Session expired. Please log in again.', 401);
+      }
+      return switch (e.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.connectionError =>
+            NetworkFailure('No internet connection. Please check your network.'),
+        _ => ServerFailure('The server returned an error.', statusCode ?? 0),
+      };
+    } catch (e) {
+      return UnknownFailure('An unexpected error occurred: $e');
+    }
+  }
 }
