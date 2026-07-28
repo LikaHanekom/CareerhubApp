@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:go_router/go_router.dart';
 
+import '../screens/create_job_screen.dart';
+import '../screens/employer_dashboard_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/job_detail_screen.dart';
 import '../screens/saved_screen.dart';
@@ -26,7 +28,6 @@ GoRouter router(Ref ref) {
     redirect: (context, state) {
       final authValue = ref.read(authProvider);
 
-      // Cold-boot check still running -> don't redirect yet.
       if (authValue.isLoading) return null;
 
       final authState = authValue.asData?.value;
@@ -35,18 +36,29 @@ GoRouter router(Ref ref) {
           state.matchedLocation == '/register';
 
       if (!isAuthenticated && !isOnAuthFlow) return '/login';
-      if (isAuthenticated && isOnAuthFlow) return '/jobs';
+
+      if (isAuthenticated && isOnAuthFlow) {
+        // Send each role to its own home tab right after login.
+        return authState.user.isEmployer ? '/dashboard' : '/jobs';
+      }
+
+      // A JobSeeker landing on an Employer-only route (or vice versa)
+      // gets redirected to their own home instead of a broken screen.
+      final isEmployerRoute = state.matchedLocation.startsWith('/dashboard');
+      if (isAuthenticated && isEmployerRoute && !authState.user.isEmployer) {
+        return '/jobs';
+      }
+      if (isAuthenticated && !isEmployerRoute && authState.user.isEmployer
+          && (state.matchedLocation == '/jobs' || state.matchedLocation == '/saved'
+              || state.matchedLocation == '/applications')) {
+        return '/dashboard';
+      }
+
       return null;
     },
     routes: [
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
-      ),
-      GoRoute(
-        path: '/register',
-        builder: (context, state) => const RegisterScreen(),
-      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(path: '/register', builder: (context, state) => const RegisterScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return ScaffoldWithNavBar(navigationShell: navigationShell);
@@ -80,17 +92,26 @@ GoRouter router(Ref ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(
-                path: '/saved',
-                builder: (context, state) => const SavedScreen(),
-              ),
+              GoRoute(path: '/saved', builder: (context, state) => const SavedScreen()),
             ],
           ),
           StatefulShellBranch(
             routes: [
+              GoRoute(path: '/applications', builder: (context, state) => const ApplicationsScreen()),
+            ],
+          ),
+          // New Employer branch
+          StatefulShellBranch(
+            routes: [
               GoRoute(
-                path: '/applications',
-                builder: (context, state) => const ApplicationsScreen(),
+                path: '/dashboard',
+                builder: (context, state) => const EmployerDashboardScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'create',
+                    builder: (context, state) => const CreateJobScreen(),
+                  ),
+                ],
               ),
             ],
           ),

@@ -18,6 +18,7 @@ abstract  class Job with _$Job {
     DateTime? closingDate,
     String? description,
     @Default(false) bool isSaved,
+    @Default(0) int applicationCount,   // NEW
   }) = _Job;
 
   bool get canApply => isOpen;
@@ -91,6 +92,7 @@ abstract  class Job with _$Job {
       isOpen: dto.isActive,
       closingDate: dto.expiresAt,
       description: dto.description,
+      applicationCount: dto.applicationCount,   // NEW
     );
   }
 

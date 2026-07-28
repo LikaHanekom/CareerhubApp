@@ -54,10 +54,20 @@ class _ApplyFormSheetState extends ConsumerState<ApplyFormSheet> {
     try {
       // Retrieve the current applicant/user ID (adjust based on your actual provider setup)
       final authState = ref.read(authProvider).value;
-      final currentUserId = authState is Authenticated ? authState.user.id : '';
+
+      if (authState is! Authenticated) {
+        throw Exception('You must be logged in to apply.');
+      }
+
+      final currentApplicantId = authState.user.id;
+
+// Temporary debugging
+      debugPrint('Applicant ID: $currentApplicantId');
+      debugPrint('Name: ${authState.user.fullName}');
+      debugPrint('Email: ${authState.user.email}');
 
       await ref.read(applicationsProvider.notifier).apply(
-        applicantId: currentUserId,
+        applicantId: currentApplicantId,
         job: widget.job,
         fullName: _fullNameController.text.trim(),
         email: _emailController.text.trim(),

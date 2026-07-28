@@ -5,6 +5,8 @@ import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart'; // for onUnauthenticatedProvider/ for onUnauthenticatedProvider
 import '../models/job_application.dart';
 import '../models/job.dart';
+import '../models/auth_state.dart';
+import 'auth_notifier.dart';
 
 part 'applications_notifier.g.dart';
 
@@ -16,13 +18,23 @@ class ApplicationsNotifier extends _$ApplicationsNotifier {
     final authRepository = ref.read(authRepositoryProvider);
     final onUnauthenticated = ref.read(onUnauthenticatedProvider);
 
+    final authState = ref.read(authProvider).value;
+
+    if (authState is! Authenticated) {
+      return [];
+    }
+
+    final applicantId = authState.user.id;
+
     final cachedData = repository.getCachedApplications();
 
     if (cachedData.isNotEmpty) {
       state = AsyncData(cachedData);
     }
 
-    final result = await repository.fetchAndCacheApplications();
+    final result = await repository.fetchAndCacheApplications(
+      applicantId: applicantId,
+    );
 
     if (result case ServerFailure(statusCode: 401)) {
       await authRepository.logout();
@@ -82,7 +94,8 @@ class ApplicationsNotifier extends _$ApplicationsNotifier {
 
     switch (result) {
       case Success():
-        await refresh();
+        ref.invalidateSelf();
+        return;
       case NetworkFailure(:final message) ||
       ServerFailure(:final message) ||
       UnknownFailure(:final message):

@@ -39,12 +39,16 @@ class ApplicationsRepository {
   }
 
   /// Fetches live data, updates the local cache atomically, and returns an ApiResult
-  Future<ApiResult<List<JobApplication>>> fetchAndCacheApplications() async {
+  Future<ApiResult<List<JobApplication>>> fetchAndCacheApplications({
+    required String applicantId,
+  }) async {
     try {
       // Replace with your actual CareerHub API route endpoint
       final response = await _dio.get(
         '/applications',
-        queryParameters: {'applicantId': 'b2222222-2222-2222-2222-222222222222'}, // placeholder until auth exists
+        queryParameters: {
+          'applicantId': applicantId,
+        },
       );
 
       if (response.statusCode == 200 && response.data is List) {
